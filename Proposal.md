@@ -1,92 +1,152 @@
-# trade-compass — US Stock Investment Decision System
-## Design Document
+# trade-compass
+## System Design Document
 
 ---
 
-## Overview
+## 1. Overview
 
-trade-compass is a personal investment decision assistant built on top of OpenClaw. The goal is not to aggregate financial data, but to deliver a clear, actionable verdict on any given stock: **Buy, Hold, or Sell** — with reasoning.
+trade-compass is a personal US stock investment decision assistant. It connects to the user's Futu brokerage account, fetches real-time holdings, and uses a LangGraph multi-agent AI system to deliver clear, actionable verdicts: **Buy, Hold, or Sell** — with full reasoning.
 
-Holdings are automatically synced from the user's Futu brokerage account via Futu OpenD, eliminating manual portfolio maintenance.
+Users interact exclusively through **Telegram**.
 
 ---
 
-## System Architecture
+## 2. Infrastructure Architecture
 
 ```mermaid
 flowchart TD
-    subgraph GCP VM e2-micro
-        OD[Futu OpenD\nport 11111]
-        Sync[Sync Script\nPython]
-        OD --> Sync
-    end
-
-    subgraph MongoDB Atlas
-        H[(holdings)]
-        D[(decisions)]
-        P[(preferences)]
-    end
+    User([📱 User\nTelegram])
 
     subgraph GCP Cloud Run
-        API[REST API Service]
-        OC[OpenClaw Agent\nexisting]
+        APP["☁️ Container 1\ntrade-compass-app\n─────────────────\nLangGraph Agents\nTelegram Bot Handler\n(Webhook mode)"]
+        API["☁️ Container 2\ntrade-compass-api\n─────────────────\nFastAPI REST API\nMongoDB client"]
     end
 
-    Sync -->|POST holdings| API
-    API --- H & D & P
-    OC -->|GET holdings / decisions| API
-    OC <-->|Telegram| User([User])
+    subgraph GCP Compute Engine e2-micro FREE
+        VM["🖥️ VM\ntrade-compass-vm\n─────────────────\nFutu OpenD\nSync Script (every 5min)\nDaily Brief Cron"]
+    end
+
+    subgraph MongoDB Atlas FREE
+        DB[(M0 Cluster\nholdings\ndecisions\npreferences)]
+    end
+
+    User <-->|Webhook| APP
+    APP <-->|REST| API
+    API <-->|Driver| DB
+    VM -->|POST /holdings| API
+    VM -->|POST Cloud Run URL\n9:25 AM ET daily| APP
+```
+
+**Summary:**
+- **2 Cloud Run containers** — app (AI + Telegram) and api (data layer)
+- **1 Compute Engine VM** — Futu sync + cron (free tier, us-west1)
+- **1 MongoDB Atlas cluster** — free tier M0
+
+---
+
+## 3. AI Agent Architecture
+
+```mermaid
+flowchart TD
+    START([User Command\n/decide /choose\n/portfolio /review]) --> ROUTE{Intent\nRouter}
+
+    ROUTE -->|single stock| DA
+    ROUTE -->|portfolio| PA
+
+    DA["📡 data_agent\n─────────────\nFetch Yahoo Finance\nFetch holdings API\nPopulate shared state"]
+
+    DA --> FA & SA
+
+    FA["📊 fundamental_agent\n─────────────────\nValuation P/E vs peers\nGrowth revenue·EPS\nQuality FCF·margins"]
+
+    SA["📰 sentiment_agent\n─────────────────\nNews search Brave\nAnalyst ratings\nPrice targets"]
+
+    FA --> DCA
+    SA --> DCA
+
+    DCA["🎯 decision_agent\n─────────────────\nSynthesize 5-dim score\nWeight by user prefs\nOutput BUY·HOLD·SELL\nSave to MongoDB"]
+
+    PA["📁 portfolio_agent\n─────────────────\nRead all holdings\nLoop → decision_agent\nConcentration risk"]
+
+    PA --> DCA
+    DCA --> END([Telegram Response])
+```
+
+**5 nodes total:**
+
+| Node | Runs | Parallel |
+|------|------|----------|
+| `data_agent` | Fetch market data + holdings | — |
+| `fundamental_agent` | Valuation / Growth / Quality | ✅ with sentiment |
+| `sentiment_agent` | News / Analyst ratings | ✅ with fundamental |
+| `decision_agent` | Synthesize → BUY/HOLD/SELL | — |
+| `portfolio_agent` | Loop holdings → decision_agent | — |
+
+Routing logic lives in **conditional edges**, not a separate node.
+
+---
+
+## 4. Data Flow
+
+```mermaid
+sequenceDiagram
+    participant U as User (Telegram)
+    participant APP as Cloud Run: app
+    participant API as Cloud Run: api
+    participant DB as MongoDB Atlas
+    participant YF as Yahoo Finance
+    participant VM as Compute Engine
+
+    U->>APP: /decide NVDA
+    APP->>API: GET /preferences
+    API->>DB: query
+    DB-->>API: {style, horizon, risk}
+    API-->>APP: preferences
+
+    APP->>YF: fetch quote + financials + news
+    YF-->>APP: raw market data
+
+    Note over APP: fundamental_agent ║ sentiment_agent (parallel)
+
+    APP->>APP: decision_agent synthesizes
+    APP->>API: POST /decisions
+    API->>DB: insert decision record
+    APP-->>U: BUY/HOLD/SELL + thesis
+
+    VM->>API: POST /holdings (every 5min)
+    API->>DB: upsert holdings snapshot
 ```
 
 ---
 
-## Components
+## 5. Five-Dimension Scorecard
 
-| Component | Responsibility | Location |
-|-----------|---------------|----------|
-| Futu OpenD | Exposes real-time brokerage positions | GCP VM (e2-micro, free tier) |
-| Sync script | Periodically pushes holdings snapshots to database | GCP VM (same as OpenD) |
-| MongoDB Atlas | Persistent storage | MongoDB cloud (free tier, 512MB) |
-| REST API | Single gateway into MongoDB — read and write | GCP Cloud Run (new service) |
-| OpenClaw | AI reasoning, analysis, Telegram interaction | GCP Cloud Run (existing) |
+Every analysis runs through the same framework. Weights adjust based on user preferences.
 
-**Why GCP VM for OpenD:**
-Futu OpenD is a persistent daemon that requires a one-time manual login (Futu account + 2FA). A VM stays running indefinitely after login, whereas Cloud Run is stateless and would require re-authentication on every container restart.
-
-**Data flow principle:**
-- Sync script → **write only** (holdings snapshots)
-- OpenClaw → **read only** (holdings + decision history)
-- OpenClaw never touches the database directly; all access goes through the REST API
+| Dimension | Agent | Data Source |
+|-----------|-------|-------------|
+| Valuation | fundamental_agent | Yahoo Finance (P/E, EV/EBITDA) |
+| Growth | fundamental_agent | Yahoo Finance Financials |
+| Quality | fundamental_agent | Yahoo Finance / SEC EDGAR |
+| Sentiment | sentiment_agent | Brave Search / Yahoo Finance |
+| Timing | sentiment_agent | Yahoo Finance (52w range, trend) |
 
 ---
 
-## Repository Structure
-
-```
-trade-compass/
-  ├── api/        # REST API (Cloud Run)
-  ├── sync/       # Futu OpenD sync script (GCP VM)
-  └── agents/     # AGENTS.md — OpenClaw persona & commands
-```
-
-OpenClaw itself is a separate platform (`OpenClaw_Docker` repo). trade-compass plugs into it — AGENTS.md is deployed into OpenClaw's workspace, and the REST API is called by OpenClaw via `web.fetch`.
-
----
-
-## REST API Endpoints
+## 6. REST API Endpoints
 
 | Method | Endpoint | Caller | Purpose |
 |--------|----------|--------|---------|
-| GET | `/holdings` | OpenClaw | Fetch current positions for analysis |
-| POST | `/holdings` | Sync script | Push latest holdings snapshot |
-| GET | `/decisions` | OpenClaw | Retrieve decision history for review |
-| POST | `/decisions` | Sync script | Persist a confirmed BUY/HOLD/SELL record |
-| GET | `/preferences` | OpenClaw | Read user preferences |
-| PUT | `/preferences` | One-time setup | Write user preference configuration |
+| GET | `/holdings` | data_agent | Current Futu positions |
+| POST | `/holdings` | Sync script | Push holdings snapshot |
+| GET | `/decisions` | decision_agent | History for thesis tracking |
+| POST | `/decisions` | decision_agent | Persist verdict |
+| GET | `/preferences` | Orchestrator edge | User preferences |
+| PUT | `/preferences` | One-time setup | Write preferences |
 
 ---
 
-## Data Models
+## 7. Data Models
 
 ### `holdings`
 ```json
@@ -133,97 +193,63 @@ OpenClaw itself is a separate platform (`OpenClaw_Docker` repo). trade-compass p
 
 ---
 
-## Decision Framework: Five-Dimension Scorecard
+## 8. Repository Structure
 
-Every analysis runs through the same framework for consistency and traceability:
-
-| Dimension | What is evaluated | Data source |
-|-----------|------------------|-------------|
-| Valuation | P/E vs historical average vs peers | Yahoo Finance |
-| Growth | Revenue / EPS trajectory | Yahoo Finance Financials |
-| Quality | Gross margin, free cash flow, moat | Yahoo Finance / SEC EDGAR |
-| Sentiment | Analyst ratings, price targets, news tone | Yahoo Finance / Brave Search |
-| Timing | 52-week price position, recent trend | Yahoo Finance |
-
-Weights are dynamically adjusted based on user preferences.
-
----
-
-## User-Facing Features
-
-### `/decide <TICKER>` — Single Stock Decision
-Fetches Yahoo Finance fundamentals + recent news → runs five-dimension scoring → outputs:
-- Scorecard with per-dimension ratings
-- BUY / HOLD / SELL verdict with confidence level
-- Supporting thesis (2-3 sentences)
-- Stop-loss reference and analyst price target range
-- Variables to monitor going forward
-
-### `/choose <TICKER1> <TICKER2>` — Comparative Selection
-Evaluates both stocks under the same framework and delivers a relative recommendation — not two independent reports, but a direct answer to "which one is better right now and why."
-
-### `/portfolio` — Holdings Review
-Reads real Futu positions from REST API → analyzes each holding → outputs:
-- Per-position verdict (add / hold / trim)
-- Sector concentration risk
-- Overall portfolio health summary
-
-### Daily Brief — Automated Push
-A cron job on the GCP VM fires before market open (9:25 AM ET) and triggers OpenClaw via the Gateway API to check:
-- Any holdings reporting earnings today?
-- Any price moves > 3%?
-- Any material news?
-
-Pushes to Telegram only when there is something actionable. Silent otherwise.
-
----
-
-## Thesis Tracking
-
-OpenClaw stores the reasoning behind every decision. On follow-up, it compares the original assumptions against current reality.
-
-```mermaid
-flowchart LR
-    A[Decision made\nThesis stored in DB] -->|Time passes| B[User asks:\nDoes the thesis still hold?]
-    B --> C[OpenClaw reads\nhistoric thesis]
-    C --> D[Fetches current data]
-    D --> E{Compare}
-    E -->|Assumptions intact| F[✅ Maintain position]
-    E -->|Partially changed| G[⚠️ Reassess sizing]
-    E -->|Thesis broken| H[📕 Consider exit]
+```
+trade-compass/
+  ├── app/                        # Cloud Run: LangGraph + Telegram bot
+  │   ├── agents/
+  │   │   ├── data.py
+  │   │   ├── fundamental.py
+  │   │   ├── sentiment.py
+  │   │   ├── decision.py
+  │   │   └── portfolio.py
+  │   ├── graph/
+  │   │   └── workflow.py         # LangGraph topology + conditional edges
+  │   ├── tools/
+  │   │   ├── market_data.py      # Yahoo Finance fetch tools
+  │   │   └── portfolio_api.py    # REST API client
+  │   ├── telegram/
+  │   │   └── bot.py              # Webhook handler
+  │   ├── Dockerfile
+  │   └── main.py
+  ├── api/                        # Cloud Run: FastAPI REST API
+  │   ├── routes/
+  │   ├── models/
+  │   ├── Dockerfile
+  │   └── main.py
+  ├── sync/                       # Compute Engine: Futu sync script
+  │   └── sync.py
+  └── terraform/
+      ├── bootstrap/              # GCS bucket for tfstate
+      ├── compute_engine/         # e2-micro VM
+      ├── atlas/                  # MongoDB Atlas M0
+      └── cloud_run/              # Both Cloud Run services
 ```
 
 ---
 
-## User Preferences (One-Time Setup)
-
-Collected on first interaction, stored in MongoDB, applied to every subsequent analysis:
-
-| Preference | Options |
-|------------|---------|
-| Investment style | Value / Growth / Blend |
-| Holding horizon | Short-term < 3mo / Medium 3–12mo / Long-term > 1yr |
-| Risk tolerance | Conservative / Moderate / Aggressive |
-
----
-
-## Technology Stack
+## 9. Technology Stack
 
 | Layer | Technology |
 |-------|-----------|
-| AI agent & Telegram bot | OpenClaw (existing, Cloud Run) |
-| LLM | Claude / GPT-4 / Gemini via OpenRouter |
-| Market data | Yahoo Finance (web.fetch), Brave Search |
-| Brokerage integration | Futu OpenD + Python sync script (GCP VM) |
-| Database | MongoDB Atlas (free tier, 512MB) |
-| REST API | GCP Cloud Run (new service) |
-| Agent memory & state | Cloudflare R2 (OpenClaw native, unchanged) |
+| Agent orchestration | LangGraph |
+| LLM connectors | LangChain (`langchain-anthropic`) |
+| LLM | Claude Sonnet via OpenRouter |
+| Telegram bot | python-telegram-bot (webhook mode) |
+| REST API | FastAPI + Motor (async MongoDB driver) |
+| Brokerage sync | futu-api (Python) |
+| Database | MongoDB Atlas M0 (free) |
+| Infrastructure | Terraform + GCP |
 
 ---
 
-## Open Questions
+## 10. Cost Estimate
 
-- REST API language: Node.js or Python (align with sync script)?
-- Sync script frequency: every 5 minutes / market hours only / once before open?
-- Daily brief trigger: cron on GCP VM calling OpenClaw Gateway API?
-- Decision write path: automatic after each `/decide`, or only on user confirmation?
+| Component | Cost |
+|-----------|------|
+| Cloud Run (app + api) | $0 — scale to zero, personal usage within free tier |
+| Compute Engine e2-micro (us-west1) | $0 — GCP always-free tier |
+| MongoDB Atlas M0 | $0 — free tier |
+| GCS tfstate bucket | < $0.01/month |
+| **Total** | **~$0/month** |
