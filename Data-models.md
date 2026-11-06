@@ -57,4 +57,4 @@ A cached upstream response shared across Cloud Run instances.
 
 The bot scales to zero, so an in-process cache would almost never hit: pushes are far apart and each request asks about a different symbol. This collection is the shared memory instead.
 
-`expires_at` marks logical freshness only. Entries are deliberately kept past it so a caller can serve a stale copy when an upstream is down, and a TTL index on `fetched_at` deletes them for real after 90 days. Per-source freshness windows are listed in [Data sources](Data-sources#caching).
+`expires_at` marks logical freshness only. Entries are deliberately kept past it so a caller can serve a stale copy when an upstream is down, and a TTL index on `fetched_at` deletes them for real after 90 days.

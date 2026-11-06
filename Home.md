@@ -9,7 +9,7 @@ The [README](https://github.com/PCBZ/trade-compass#readme) is the quick start. T
 **Overview**
 - [Architecture](Architecture): components and data flow
 - [Analysis pipeline](Analysis-pipeline): the LangGraph nodes, and which of them call an LLM
-- [Data sources](Data-sources): what each upstream feeds and how it is cached
+- [Data sources](Data-sources): what each upstream feeds, with links to their docs
 
 **The LLM layer**
 - [LLM provider](LLM-provider): Gemini through the OpenAI-compatible endpoint
