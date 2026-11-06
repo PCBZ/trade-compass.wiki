@@ -13,7 +13,6 @@
 - [Deployment and releases](Deployment-and-releases)
 - [Infrastructure as code](Infrastructure-as-code)
 - [Secrets](Secrets)
-- [Runbook](Runbook)
 - [Observability](Observability)
 
 **Reference**

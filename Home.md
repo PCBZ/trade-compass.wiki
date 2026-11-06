@@ -19,7 +19,6 @@ The [README](https://github.com/PCBZ/trade-compass#readme) is the quick start. T
 - [Deployment and releases](Deployment-and-releases): tag-triggered CD
 - [Infrastructure as code](Infrastructure-as-code): Terraform layout and the deployer's roles
 - [Secrets](Secrets): where keys live and how they reach Cloud Run
-- [Runbook](Runbook): what to check when something looks wrong
 - [Observability](Observability): the decision log and what is not logged
 
 **Reference**

@@ -11,4 +11,4 @@ git push origin v1.2.3
 
 GitHub Actions authenticates with Workload Identity Federation, so there is no service-account key. Setup is in [`docs/DEPLOY.md`](https://github.com/PCBZ/trade-compass/blob/main/docs/DEPLOY.md).
 
-The VM and Atlas are not part of CD; they stay with `deploy.sh`. See [Runbook](Runbook) and [Known limits](Known-limits).
+The VM and Atlas are not part of CD; they stay with `deploy.sh`. See [Known limits](Known-limits).
