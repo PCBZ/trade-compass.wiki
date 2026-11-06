@@ -33,4 +33,4 @@ The model can also choose `INSUFFICIENT_DATA` itself, when the price or news is 
 2. Cloud Scheduler's attempt deadline for `/push` is 180 s, and Cloud Run's own request limit is 300 s.
 3. A few slow calls in a row push the sweep past 300 s and Cloud Run answers `504`. Holdings not yet reached get no decision that run.
 
-The numbers are in [Observed behaviour](Observed-behaviour). Adding a timeout that treats slowness as failure is a small change in `ainvoke_with_fallback`; it was considered and left out on purpose.
+Adding a timeout that treats slowness as failure is a small change in `ainvoke_with_fallback`; it was considered and left out on purpose.

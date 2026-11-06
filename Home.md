@@ -14,7 +14,6 @@ The [README](https://github.com/PCBZ/trade-compass#readme) is the quick start. T
 **The LLM layer**
 - [LLM provider](LLM-provider): Gemini through the OpenAI-compatible endpoint
 - [Fallback and failure modes](Fallback-and-failure-modes): what happens when a call fails or is slow
-- [Observed behaviour](Observed-behaviour): latency, errors and cost since the switch
 
 **Operations**
 - [Deployment and releases](Deployment-and-releases): tag-triggered CD

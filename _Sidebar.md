@@ -8,7 +8,6 @@
 **The LLM layer**
 - [LLM provider](LLM-provider)
 - [Fallback and failure modes](Fallback-and-failure-modes)
-- [Observed behaviour](Observed-behaviour)
 
 **Operations**
 - [Deployment and releases](Deployment-and-releases)

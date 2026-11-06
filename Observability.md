@@ -41,7 +41,7 @@ bq query --project_id=<project> --use_legacy_sql=false 'SELECT ... FROM trade_co
 | Token counts, including thinking tokens | cost can only be estimated |
 | Fallback activity | the "answered by fallback model" and "model failed" warnings do not appear in Cloud Logging, so how often the fallback saved a call is unknown |
 
-These were noticed while measuring the Gemini switch ([Observed behaviour](Observed-behaviour)). Adding `model_answered` and `latency_ms` to the record is a small change that would close the first two gaps; it has not been done.
+These were noticed while measuring the Gemini switch. Adding `model_answered` and `latency_ms` to the record is a small change that would close the first two gaps; it has not been done.
 
 ## Other signals
 

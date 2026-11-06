@@ -11,7 +11,7 @@ Things that are true today and are not bugs to be surprised by. Each is either a
 ## LLM
 
 - **Free-tier Gemini is rate-limited and sometimes busy.** The fallback chain covers errors; `INSUFFICIENT_DATA` with `Analysis failed` means every model failed. See [Fallback and failure modes](Fallback-and-failure-modes).
-- **Slow calls are not failures.** There is no per-call timeout by choice, so a slow model can push a sweep past Cloud Run's 300 s limit. See [Observed behaviour](Observed-behaviour).
+- **Slow calls are not failures.** There is no per-call timeout by choice, so a slow model can push a sweep past Cloud Run's 300 s limit.
 - **Free-tier prompts may be used by Google to improve its products**, and they contain positions.
 - **The verdict schema has no validators.** The model can return a `BUY` with a target below the price. Position-cap guidance is prose in the prompt.
 - **The model can override the prompt with older knowledge**, for instance asserting a company's corporate status contrary to the data supplied.

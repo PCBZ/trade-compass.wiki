@@ -69,7 +69,7 @@ Designed to run at roughly zero:
 | Cloud Run (bot and API) | scales to zero; personal usage fits the free allowance |
 | Compute Engine e2-micro | GCP always-free tier |
 | MongoDB Atlas M0 | free tier |
-| Gemini API | free tier on the current key; see [Observed behaviour](Observed-behaviour#cost) for a paid estimate |
+| Gemini API | free tier on the current key |
 | Terraform state bucket | under a cent a month |
 
 Small items that are not itemised or measured here: Secret Manager, Cloud Scheduler beyond its free jobs, and BigQuery storage for the decision log.
@@ -77,5 +77,5 @@ Small items that are not itemised or measured here: Secret Manager, Cloud Schedu
 ## Request paths
 
 - **Interactive.** A Telegram message reaches `/webhook`. The bot runs a single-stock analysis (`/decide`) or a portfolio sweep (`/portfolio`) and replies.
-- **Scheduled.** Cloud Scheduler POSTs to `/push` five times each weekday. The bot runs a portfolio sweep inside that request and sends the result to the configured chat. Because the sweep runs inside the request, it is bounded by Cloud Run's request timeout; see [Observed behaviour](Observed-behaviour).
+- **Scheduled.** Cloud Scheduler POSTs to `/push` five times each weekday. The bot runs a portfolio sweep inside that request and sends the result to the configured chat. Because the sweep runs inside the request, it is bounded by Cloud Run's request timeout.
 - **Sync.** Cron on the VM pushes positions and an OpenD price snapshot to the API every five minutes during market hours.

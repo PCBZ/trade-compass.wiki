@@ -43,4 +43,4 @@ GitHub Actions authenticates to GCP with Workload Identity Federation, so there 
 
 ## After a deploy
 
-Nothing in the pipeline checks that the bot works. After a release, send `/decide` for a holding and look at the next scheduled `/push` latency; see [Observed behaviour](Observed-behaviour) for what normal looks like.
+Nothing in the pipeline checks that the bot works. After a release, send `/decide` for a holding and look at the next scheduled `/push` latency.

@@ -24,7 +24,7 @@ OpenD returns `cost_price` as 0 on cash accounts; `average_cost` holds the real 
 
 ## `/push` did not deliver, or delivered partial results
 
-- A sweep that runs past Cloud Run's 300 s limit is cut off with `504`, and holdings not yet reached get no decision that run. Look at the request latency for `/push` in Cloud Run logs. See [Observed behaviour](Observed-behaviour).
+- A sweep that runs past Cloud Run's 300 s limit is cut off with `504`, and holdings not yet reached get no decision that run. Look at the request latency for `/push` in Cloud Run logs.
 - Cloud Scheduler's attempt deadline is 180 s, shorter than Cloud Run's limit, so Scheduler may record a failure for a request that is still running.
 - A `/push` where every holding says `Analysis failed: 503` means Gemini was busy for all configured models. It is transient; the next scheduled push usually recovers.
 
