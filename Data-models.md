@@ -1,6 +1,6 @@
 # Data models
 
-MongoDB holds four collections, all owned by the API (`api/src/models.py`). The bot and the sync client never talk to the database directly.
+MongoDB holds five collections, all owned by the API (`api/src/models.py`). The bot and the sync client never talk to the database directly.
 
 | Collection | Written by | Read by | Shape |
 |---|---|---|---|
@@ -8,8 +8,11 @@ MongoDB holds four collections, all owned by the API (`api/src/models.py`). The 
 | `quotes` | sync | bot (`data_agent`) | one document per held symbol |
 | `preferences` | user, through `PUT /preferences` and `/model` | bot | a single document |
 | `fmp_cache` | bot | bot | one document per cached upstream response (the name is historical; it now holds EDGAR and other responses too) |
+| `verdicts` | bot, scheduled sweeps only, through `PUT /decisions` | the paper-trading executor (planned), through `GET /decisions` | one document per trading date, run and stock |
 
-Decisions are **not** stored in MongoDB. They are logged and routed to BigQuery; see [Observability](Observability). The original design had a `decisions` collection, and one may still exist in the cluster from that time; nothing writes to it.
+Every decision, scheduled or manual, is also logged with its full prompt and routed to BigQuery; see [Observability](Observability). That log is for evaluating the model. `verdicts` keeps only what a trade needs, from scheduled runs only, in a form the VM can read.
+
+The original design had a `decisions` collection, and one may still exist in the cluster from that time. Nothing writes to it, and it is deliberately not reused: its documents lack the fields of the unique index below, so building that index there could fail and stop the API from starting.
 
 ## Holding
 
@@ -58,3 +61,29 @@ A cached upstream response shared across Cloud Run instances.
 The bot scales to zero, so an in-process cache would almost never hit: pushes are far apart and each request asks about a different symbol. This collection is the shared memory instead.
 
 `expires_at` marks logical freshness only. Entries are deliberately kept past it so a caller can serve a stale copy when an upstream is down, and a TTL index on `fetched_at` deletes them for real after 90 days.
+
+## Verdict record
+
+One holding's verdict from one scheduled push, kept as input for the paper-trading experiment. Stored in `verdicts`, served at `/decisions`.
+
+| Field | Meaning |
+|---|---|
+| `symbol` | ticker, upper-case |
+| `trade_date` | the US Eastern trading date, `YYYY-MM-DD`; a post-market verdict written after midnight UTC still belongs to that session |
+| `run_type` | which push produced it: `pre_market`, `morning`, `noon`, `afternoon` or `post_market` |
+| `verdict` | `BUY`, `HOLD`, `SELL` or `INSUFFICIENT_DATA` |
+| `confidence` | `low`, `medium`, `medium-high` or `high` |
+| `stop_loss`, `target_price` | the model's levels; empty when it gave none |
+| `price` | the holding's market value divided by its quantity at the last sync; empty when either is missing |
+| `thesis` | the model's reasoning |
+| `decided_at` | when the verdict was produced, UTC |
+
+**One per date, run and stock.** A unique index enforces it, and a write replaces the earlier record. Cloud Scheduler retries a push that was cut off, so a retried push overwrites rather than duplicates.
+
+**Written as the sweep goes**, one holding at a time, so a push cut off by its deadline keeps the verdicts it finished. A failed analysis is stored as `INSUFFICIENT_DATA`, keeping one record per stock holding.
+
+**Only scheduled pushes write.** `/decide` and `/portfolio` are questions, not instructions to trade, and store nothing.
+
+**A failed write never affects the analysis.** It is logged at ERROR and the sweep moves on; it is not retried.
+
+`GET /decisions` requires a date and can be narrowed to one run. Records are never deleted by the API.

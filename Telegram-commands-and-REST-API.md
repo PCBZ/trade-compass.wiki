@@ -17,15 +17,15 @@ Telegram reaches the bot by webhook (`/webhook`), registered at the end of `depl
 
 Cloud Scheduler POSTs `{"type": ...}` to `/push` on weekdays; the bot runs a portfolio sweep and sends the result to `TELEGRAM_CHAT_ID`.
 
-| Type | ET | UTC cron |
+| Type | ET | Cron (America/New_York) |
 |---|---|---|
-| `pre_market` | 9:25 | `25 13 * * 1-5` |
-| `morning` | 11:00 | `0 15 * * 1-5` |
-| `noon` | 12:30 | `30 16 * * 1-5` |
-| `afternoon` | 2:30 pm | `30 18 * * 1-5` |
-| `post_market` | 4:05 pm | `5 20 * * 1-5` |
+| `pre_market` | 9:25 | `25 9 * * 1-5` |
+| `morning` | 11:00 | `0 11 * * 1-5` |
+| `noon` | 12:30 | `30 12 * * 1-5` |
+| `afternoon` | 2:30 pm | `30 14 * * 1-5` |
+| `post_market` | 4:05 pm | `5 16 * * 1-5` |
 
-Schedules are fixed in UTC, so they shift by an hour against ET when daylight saving changes. Each job has an attempt deadline of 180 s. The sweep runs inside the request; see [Fallback and failure modes](Fallback-and-failure-modes) for what happens when it runs long.
+Schedules are set in Eastern time, so they follow the market through daylight saving. They still fire on market holidays. The VM's position sync runs every 5 minutes from the open to the close, also judged in Eastern time, and skips holidays. Each job has an attempt deadline of 180 s. The sweep runs inside the request; see [Fallback and failure modes](Fallback-and-failure-modes) for what happens when it runs long.
 
 ## REST API
 
@@ -37,6 +37,7 @@ All routes require an `X-API-Key` header; interactive docs are at `/docs`.
 | `/quotes`, `/quotes/{symbol}` | `GET`, `POST` | `data_agent` reads, sync writes | OpenD price snapshot |
 | `/preferences` | `GET`, `PUT` | bot | risk, sectors, position cap, model |
 | `/cache` | `GET`, `PUT` | bot | cached upstream responses |
+| `/decisions` | `GET`, `PUT` | bot writes, paper-trading executor reads (planned) | scheduled verdicts, one per date, run and stock; see [Data models](Data-models#verdict-record) |
 | `/health` | `GET` | Cloud Run | liveness |
 
 Pydantic models are in `api/src/models.py`.
