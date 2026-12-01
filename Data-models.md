@@ -1,6 +1,6 @@
 # Data models
 
-MongoDB holds five collections, all owned by the API (`api/src/models.py`). The bot and the sync client never talk to the database directly.
+MongoDB holds eight collections, all owned by the API (`api/src/models.py`). The bot and the sync client never talk to the database directly.
 
 | Collection | Written by | Read by | Shape |
 |---|---|---|---|
@@ -8,7 +8,10 @@ MongoDB holds five collections, all owned by the API (`api/src/models.py`). The 
 | `quotes` | sync | bot (`data_agent`) | one document per held symbol |
 | `preferences` | user, through `PUT /preferences` and `/model` | bot | a single document |
 | `fmp_cache` | bot | bot | one document per cached upstream response (the name is historical; it now holds EDGAR and other responses too) |
-| `verdicts` | bot, scheduled sweeps only, through `PUT /decisions` | the paper-trading executor (planned), through `GET /decisions` | one document per trading date, run and stock |
+| `verdicts` | bot, scheduled sweeps only, through `PUT /decisions` | the paper-trading executor, through `GET /decisions` | one document per trading date, run and stock |
+| `experiments` | the seed and the executor, through `/experiment` | the executor, the daily valuation | the current paper-trading experiment, plus retired ones |
+| `paper_orders` | the executor, through `PUT /experiment/orders` | the executor, the daily valuation | one document per experiment and verdict acted on |
+| `daily_reports` | the daily valuation, through `PUT /experiment/reports` | the bot's `/report` and report page | one document per experiment and trading day |
 
 Every decision, scheduled or manual, is also logged with its full prompt and routed to BigQuery; see [Observability](Observability). That log is for evaluating the model. `verdicts` keeps only what a trade needs, from scheduled runs only, in a form the VM can read.
 
@@ -87,3 +90,69 @@ One holding's verdict from one scheduled push, kept as input for the paper-tradi
 **A failed write never affects the analysis.** It is logged at ERROR and the sweep moves on; it is not retried.
 
 `GET /decisions` requires a date and can be narrowed to one run. Records are never deleted by the API.
+
+## Experiment
+
+The paper-trading experiment: its seed and its own cash. See [Paper trading](Paper-trading). Stored in `experiments`, served at `/experiment`.
+
+| Field | Meaning |
+|---|---|
+| `experiment_id` | chosen by the seeder; `current` is reserved |
+| `status` | `seeding` until the mirroring buys are recorded, then `active` |
+| `seeded_on`, `seeded_at` | the US Eastern date of the seed, and when it started (UTC) |
+| `seed_cash` | the real accounts' USD cash at the seed |
+| `cash` | the experiment's own cash, worked out from the seed and the fills; starts at `seed_cash` |
+| `spy_price` | SPY's price at the seed, the daily report's benchmark; empty if it could not be read |
+| `positions` | one entry per real position at the seed, below |
+
+Each position:
+
+| Field | Meaning |
+|---|---|
+| `symbol`, `security_type`, `qty`, `price` | the real position at the seed; `price` is market value divided by quantity |
+| `mirrored_qty` | whole shares bought in the simulated account |
+| `fill_price`, `order_id` | the mirroring buy's average fill price and order |
+| `note` | why it was not fully mirrored, for example another security type or a partial fill |
+
+**One current experiment at a time.** Creating one while another is current is refused. Retiring keeps the old record under its own id, so earlier experiments stay readable.
+
+The simulated account holds about USD 1M of play money, so `cash` is the experiment's own record and the account's balance is never used.
+
+## Paper order
+
+One verdict the executor acted on, and what came of it. Stored in `paper_orders`, served at `/experiment/orders`.
+
+| Field | Meaning |
+|---|---|
+| `order_key` | `tc-{trade_date}-{run_type}-{SYMBOL}`, derived from the verdict; also the order's remark in OpenD |
+| `experiment_id` | the experiment it belongs to |
+| `trade_date`, `run_type`, `symbol`, `side`, `verdict_decided_at` | the verdict it acts on |
+| `qty`, `price` | shares ordered, and the snapshot price they were sized on; `qty` is 0 when skipped or refused |
+| `status` | `skipped`, `refused`, `waiting`, `sending`, `unsure` or `lost` when set by the executor, otherwise OpenD's own order status |
+| `opend_order_id` | OpenD's order id |
+| `dealt_qty`, `dealt_avg_price` | shares filled so far, and their average price |
+| `fee` | the fee charged to the cash record |
+| `reason` | why it was skipped, refused or held back |
+
+**At most one per verdict.** The key comes from the verdict, and the API rejects a key that does not match the record's own date, run and stock. Only the current experiment takes new orders.
+
+**Positions and cash are derived from these records**, so they keep every fill.
+
+## Daily report
+
+One trading day's valuation of an experiment. Stored in `daily_reports`, served at `/experiment/reports`.
+
+| Field | Meaning |
+|---|---|
+| `experiment_id`, `trade_date` | the experiment and the US Eastern trading date |
+| `start_value` | where all three portfolios began: the mirrored shares at their fill prices, plus the seed cash |
+| `verdicts`, `untouched`, `spy` | each portfolio's `value`, `day_return` and `total_return`; `spy` is empty without a SPY price |
+| `cash` | the experiment's cash at the close |
+| `max_drawdown` | the largest fall of the verdicts portfolio from a previous high so far, as a fraction (0 or negative) |
+| `fills` | the day's filled orders: side, stock, shares, average price |
+| `not_done` | the day's verdicts that led to no fill: side, stock, status, reason |
+| `prices` | the closing prices used |
+| `valued_at` | when it was valued, UTC |
+
+Returns are fractions. The day return is against the previous report, or the start for the first one. **One per experiment and day**; a rerun replaces it. Only the current experiment takes new reports.
+

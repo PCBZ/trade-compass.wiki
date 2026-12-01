@@ -7,19 +7,23 @@ trade-compass/
       main.py              app and router wiring
       auth.py              X-API-Key check
       database.py          Motor client and indexes
-      models.py            Pydantic models: Holding, Quote, Preferences, CacheEntry
-      routers/             holdings, quotes, preferences, cache
+      models.py            Pydantic models: Holding, Quote, Preferences, CacheEntry,
+                           Decision, Experiment, PaperOrder, DailyReport
+      routers/             holdings, quotes, preferences, cache, decisions,
+                           experiment, paper_orders, reports
     tests/                 run against mongomock-motor
 
   bot/                     LangGraph agents and the Telegram bot (Cloud Run)
     src/
-      main.py              FastAPI app: /webhook, /push, /health
+      main.py              FastAPI app: /webhook, /push, /report, /reports/..., /health
+      auth.py              Cloud Scheduler caller check for /push and /report
       config.py            loads config.json
       config.json          LLM endpoint and selectable models
       state.py             the shared graph state
       agents/              data, fundamental, sentiment, decision, portfolio
       graph/workflow.py    topology and conditional edges
-      tg/                  Telegram handlers, bot setup, scheduled push
+      tg/                  Telegram handlers, bot setup, scheduled push,
+                           paper-trading report and its page templates
       tools/               FMP and EDGAR clients, news, cache, prompt builder,
                            LLM client, decision log, API client
     tests/
@@ -30,7 +34,12 @@ trade-compass/
 
   sync/                    Moomoo OpenD client (Compute Engine)
     src/main.py            pulls positions and quotes, posts them to the API
-    setup_cron.sh          installs the 5-minute cron on the VM (manual step)
+    src/paper.py           the simulated account: the only way the experiment trades
+    src/seed.py            seeds the paper-trading experiment (by hand, once)
+    src/execute.py         the paper-trading executor
+    src/report.py          values the experiment after the close
+    setup_cron.sh          installs the sync, executor and valuation cron jobs
+                           on the VM (manual step)
 
   terraform/
     bootstrap/             project APIs, state bucket, deployer IAM roles

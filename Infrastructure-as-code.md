@@ -7,7 +7,7 @@ flowchart TD
     subgraph CD["GitHub Actions, on a v* tag"]
         B["bootstrap<br/>project APIs, state bucket,<br/>deployer IAM roles"]
         A["cloud_run<br/>API service"]
-        T["bot<br/>bot service, secrets,<br/>scheduler, BigQuery sink"]
+        T["bot<br/>bot service, secrets,<br/>scheduler and its account,<br/>BigQuery sink"]
         B --> A --> T
     end
 

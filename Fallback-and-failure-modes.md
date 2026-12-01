@@ -12,7 +12,7 @@ It covers calls that **raise an exception**. Retrying the same model is usually 
 | `503` | "model is currently experiencing high demand" | Gemini | the client retries twice on its own, then the next model is tried |
 | `404` | model retired or unavailable | config | next model is tried |
 | `402` | billing: prepaid balance is zero | account | every model fails; see [LLM provider](LLM-provider#free-tier-and-billing-tier) |
-| `504` | Cloud Run cut the request at its 300 s limit | duration | not an LLM error; see below |
+| `504` | Cloud Run cut the request at its 1800 s limit | duration | not an LLM error; see below |
 
 A `503` is transient and normal. It becomes visible to the user only when every model in the chain returns it.
 
@@ -30,7 +30,7 @@ The model can also choose `INSUFFICIENT_DATA` itself, when the price or news is 
 **A call that succeeds slowly is not a failure**, so it never falls through. There is deliberately no per-call timeout: if a model takes 50 seconds, the run waits. The consequences chain together:
 
 1. A portfolio sweep runs holdings one after another inside the `/push` request.
-2. Cloud Scheduler's attempt deadline for `/push` is 180 s, and Cloud Run's own request limit is 300 s.
-3. A few slow calls in a row push the sweep past 300 s and Cloud Run answers `504`. Holdings not yet reached get no decision that run.
+2. Cloud Run's request limit for the bot is 1800 s, and Cloud Scheduler's attempt deadline for `/push` matches it. It was 300 s until the slower Gemini models cut every push on 2026-11-09 off before its message was sent.
+3. A sweep slow enough to pass 1800 s is cut off and Cloud Run answers `504`. Holdings not yet reached get no decision that run, but the verdicts finished before it are already stored.
 
 Adding a timeout that treats slowness as failure is a small change in `ainvoke_with_fallback`; it was considered and left out on purpose.

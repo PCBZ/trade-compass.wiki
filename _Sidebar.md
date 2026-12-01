@@ -4,6 +4,7 @@
 - [Architecture](Architecture)
 - [Analysis pipeline](Analysis-pipeline)
 - [Data sources](Data-sources)
+- [Paper trading](Paper-trading)
 
 **The LLM layer**
 - [LLM provider](LLM-provider)
