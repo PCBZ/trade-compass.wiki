@@ -35,7 +35,7 @@ Things that are true today and are not bugs to be surprised by. Each is either a
 
 See [Paper trading](Paper-trading).
 
-- **Fees are a guess.** Whether the simulated account charges fees is unverified, so each fill is charged a flat `PAPER_FEE_PER_ORDER`, which defaults to 0. Returns are therefore slightly flattering.
+- **Fees follow the published schedule, not the account.** OpenD cannot report the real account's fees, so each fill is charged Moomoo Canada's published rates ([Fees](Paper-trading#fees)). Exchange and venue fees, which the schedule says may apply, are not charged, and nor are the lower rates for stocks under US$1.
 - **Simulated fills are not real fills.** How closely the simulated account's market fills match what a real order would get is unverified.
 - **Only high-confidence BUY and SELL verdicts are traded.** BUY spends all the remaining cash on one stock, and SELL sells the whole position; there is no sizing between those.
 - **One order at a time.** A run that finds an order still open acts on nothing new until it settles, so a slow fill can delay later verdicts by a run or more.

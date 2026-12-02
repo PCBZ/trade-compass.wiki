@@ -73,13 +73,30 @@ The experiment is **active** once every buy has settled.
 Every 5 minutes in session. It trades today's **high**-confidence **BUY** and **SELL** verdicts, oldest first:
 
 - **SELL** sells the whole position.
-- **BUY** spends the remaining cash on whole shares, keeping 1% back. It waits if the price snapshot is over 5 minutes old.
+- **BUY** spends the remaining cash on whole shares, after their [fees](#fees), keeping 1% back. It waits if the price snapshot is over 5 minutes old.
 - **Each verdict trades at most once.** Its key is also the order's remark in OpenD, so an unrecorded order is found, not resent.
 - **One order at a time**, so a BUY can spend an earlier SELL's proceeds.
 - **Nothing new in the last 2 minutes** before the close.
 - **Every skip or refusal records why.**
 
 Positions and cash are recomputed from the seed and the fills on every run, and it trades nothing if they disagree with the account.
+
+## Fees
+
+Each filled order is charged Moomoo Canada's [fee schedule](https://www.moomoo.com/ca/support/topic10_122) for US stocks and ETFs (`sync/src/fees.py`):
+
+| Part | Rate | Minimum per order |
+|---|---|---|
+| Commission | US$0.0049 a share | US$0.99 |
+| Platform fee | US$0.005 a share | US$1.00 |
+| SEC fee, sells only | 0.0000206 of the sale | US$0.01 |
+
+- **Up to about 200 shares costs US$1.99;** a 1,000-share buy costs US$9.90, and a sell adds the SEC fee.
+- **Each part is rounded to the cent, half to even,** as Moomoo's own calculator does. The tests check against figures read off it.
+- **An order is charged once,** however many parts it fills in.
+- **Only the executor's orders pay.** The seed's buys don't, so the verdicts and the untouched portfolio start from the same value.
+
+The rates are settings ([Configuration](Configuration)), in case the schedule changes.
 
 ## ④ ⑤ Daily report
 
@@ -103,7 +120,7 @@ The link opens a page on the [QuantStats](https://github.com/ranaroussi/quantsta
 | When | Do |
 |---|---|
 | Once, in market hours | `python seed.py` on the VM (`--new` to start over) |
-| After a release that changes `sync/` | copy the sync files to the VM, rerun `setup_cron.sh` |
+| After a release that changes `sync/` | copy **every** `.py` file in `sync/src/` to the VM, rerun `setup_cron.sh` ([steps](https://github.com/PCBZ/trade-compass/issues/104)). They import each other, so one missing file stops the executor and the valuation |
 | Each evening | read the Telegram summary |
 
 Logs are in `/var/log/trade-compass-execute.log` and `/var/log/trade-compass-report.log` on the VM. Nothing alerts on a stopped cron job; a "no report" evening is the first sign.

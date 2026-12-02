@@ -37,6 +37,7 @@ trade-compass/
     src/paper.py           the simulated account: the only way the experiment trades
     src/seed.py            seeds the paper-trading experiment (by hand, once)
     src/execute.py         the paper-trading executor
+    src/fees.py            Moomoo Canada's fees on a simulated order
     src/report.py          values the experiment after the close
     setup_cron.sh          installs the sync, executor and valuation cron jobs
                            on the VM (manual step)

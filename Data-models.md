@@ -131,7 +131,7 @@ One verdict the executor acted on, and what came of it. Stored in `paper_orders`
 | `status` | `skipped`, `refused`, `waiting`, `sending`, `unsure` or `lost` when set by the executor, otherwise OpenD's own order status |
 | `opend_order_id` | OpenD's order id |
 | `dealt_qty`, `dealt_avg_price` | shares filled so far, and their average price |
-| `fee` | the fee charged to the cash record |
+| `fee` | the fee charged to the cash record: Moomoo Canada's rates on what filled ([Fees](Paper-trading#fees)) |
 | `reason` | why it was skipped, refused or held back |
 
 **At most one per verdict.** The key comes from the verdict, and the API rejects a key that does not match the record's own date, run and stock. Only the current experiment takes new orders.
